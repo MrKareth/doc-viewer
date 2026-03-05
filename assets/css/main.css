@@ -1,0 +1,13 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Dark theme as default */
+html {
+  @apply dark;
+}
+
+/* Custom prose dark mode */
+.dark .prose {
+  @apply prose-invert;
+}
