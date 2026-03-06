@@ -1,16 +1,12 @@
-import type { ParsedContent } from '@nuxt/content'
+import type { SortField, SortDirection, SortOption } from '~/stores/documentFilters'
 
-export interface Document extends ParsedContent {
+export interface Document {
   title: string
   description: string
   type: string
   path: string
-}
-
-export interface DocumentType {
-  name: string
-  displayName: string
-  count: number
+  stem: string
+  date?: string
 }
 
 export const useDocuments = () => {
@@ -18,23 +14,6 @@ export const useDocuments = () => {
   const documentTypes = useState<DocumentType[]>('documentTypes', () => [])
   const isLoading = useState('documents-loading', () => false)
   const error = useState<string | null>('documents-error', () => null)
-
-  const deriveTitle = (doc: ParsedContent): string => {
-    if (doc.title) return doc.title
-
-    const filename = doc.stem || ''
-    return filename
-      .replace(/\.md$/, '')
-      .replace(/[-_]/g, ' ')
-      .replace(/\b\w/g, c => c.toUpperCase())
-  }
-
-  const deriveType = (path: string): string => {
-    const parts = path.split('/').filter(Boolean)
-    // Remove the filename (last part) to get the full folder path
-    parts.pop()
-    return parts.join('/') || 'uncategorized'
-  }
 
   const formatTypeName = (type: string): string => {
     return type
@@ -51,23 +30,10 @@ export const useDocuments = () => {
     error.value = null
 
     try {
-      const rawDocs = await queryCollection('docs').all()
+      // Use server API for both dev and production
+      const rawDocs = await $fetch<Document[]>('/api/documents')
 
       documents.value = rawDocs
-        .filter(doc => doc.stem && doc.path)
-        .map(doc => ({
-          ...doc,
-          title: deriveTitle(doc),
-          description: doc.description || '',
-          type: deriveType(doc.path),
-          path: doc.path
-        }))
-        .sort((a, b) => {
-          const typeA = a.type.toLowerCase()
-          const typeB = b.type.toLowerCase()
-          if (typeA !== typeB) return typeA.localeCompare(typeB)
-          return a.title.localeCompare(b.title)
-        })
 
       const typeMap = new Map<string, number>()
       for (const doc of documents.value) {
@@ -94,7 +60,8 @@ export const useDocuments = () => {
 
   const getFilteredDocuments = (
     selectedType: string | null,
-    searchQuery: string
+    searchQuery: string,
+    sortOption: SortOption = { field: 'title', direction: 'asc' }
   ): Document[] => {
     let filtered = documents.value
 
@@ -108,6 +75,21 @@ export const useDocuments = () => {
         doc.title.toLowerCase().includes(query)
       )
     }
+
+    // Apply sorting
+    filtered = [...filtered].sort((a, b) => {
+      let comparison = 0
+
+      if (sortOption.field === 'title') {
+        comparison = a.title.localeCompare(b.title)
+      } else if (sortOption.field === 'date') {
+        const dateA = a.date ? new Date(a.date).getTime() : 0
+        const dateB = b.date ? new Date(b.date).getTime() : 0
+        comparison = dateA - dateB
+      }
+
+      return sortOption.direction === 'desc' ? -comparison : comparison
+    })
 
     return filtered
   }
